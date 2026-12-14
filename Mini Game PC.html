@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🎮 پلتفرم بازی موبایلی</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  body {
+    background: #0a0e27;
+    color: #fff;
+    font-family: Tahoma, sans-serif;
+    overflow: hidden;
+    min-height: 100vh;
+    touch-action: none;
+  }
+  
+  /* ========== LOBBY ========== */
+  #lobby {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    padding: 20px;
+    gap: 20px;
+  }
+  #lobby.hidden { display: none; }
+  
+  #lobby-header {
+    text-align: center;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+  #lobby-header h1 { color: #00ffcc; font-size: 28px; }
+  #room-info { color: #ffcc00; font-size: 18px; }
+  
+  #players-section {
+    background: #1a1f3a;
+    border-radius: 12px;
+    padding: 15px;
+    border: 1px solid #00ffcc55;
+  }
+  #players-section h2 { color: #00ffcc; font-size: 16px; margin-bottom: 10px; }
+  #players-list {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+  }
+  .player-card {
+    background: #0a0e27;
+    border: 2px solid #444;
+    border-radius: 10px;
+    padding: 10px 15px;
+    min-width: 160px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .player-card.active { border-color: #00ff88; box-shadow: 0 0 15px #00ff8855; }
+  .player-card .p-name { font-weight: bold; font-size: 14px; }
+  .player-card .p-color {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 2px solid #fff;
+  }
+  .player-card .qr-mini {
+    background: white;
+    padding: 5px;
+    border-radius: 6px;
+  }
+  .player-card .qr-mini canvas { display: block; }
+  .player-card .status {
+    font-size: 11px;
+    color: #ffaa00;
+  }
+  .player-card.connected .status { color: #00ff88; }
+  
+  #games-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+    overflow-y: auto;
+    padding: 5px;
+  }
+  
+  .game-card {
+    background: linear-gradient(135deg, #1a1f3a, #0f1430);
+    border: 2px solid #334;
+    border-radius: 12px;
+    padding: 20px 15px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .game-card:hover {
+    border-color: #00ffcc;
+    transform: translateY(-3px);
+    box-shadow: 0 5px 20px #00ffcc44;
+  }
+  .game-card .icon { font-size: 40px; }
+  .game-card .name { font-weight: bold; font-size: 14px; color: #fff; }
+  .game-card .players-needed {
+    font-size: 11px;
+    color: #00ffcc;
+    background: #00ffcc22;
+    padding: 3px 10px;
+    border-radius: 10px;
+  }
+  .game-card .desc { font-size: 11px; color: #889; }
+  
+  /* ========== GAME VIEW ========== */
+  #game-view {
+    display: none;
+    flex-direction: column;
+    height: 100vh;
+    padding: 15px;
+    gap: 15px;
+  }
+  #game-view.active { display: flex; }
+  
+  #game-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+  }
+  #game-title { color: #00ffcc; font-size: 22px; }
+  #game-info { color: #ffcc00; font-size: 15px; }
+  
+  .back-btn {
+    background: #ff0066;
+    color: white;
+    border: none;
+    padding: 8px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: bold;
+  }
+  .back-btn:hover { background: #ff3388; }
+  
+  #game-canvas-wrap {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #0a0e27;
+    border-radius: 12px;
+    border: 2px solid #00ffcc;
+    overflow: hidden;
+    position: relative;
+  }
+  #game-canvas-wrap canvas {
+    max-width: 100%;
+    max-height: 100%;
+    display: block;
+  }
+  
+  /* ========== CONTROLLER VIEW ========== */
+  #controller-view {
+    display: none;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+  }
+  #controller-view.active { display: flex; }
+  
+  #controller-header {
+    padding: 12px;
+    text-align: center;
+    background: #1a1f3a;
+    border-bottom: 2px solid #00ffcc;
+  }
+  #controller-status { color: #ffaa00; font-size: 15px; }
+  #controller-status.connected { color: #00ff88; }
+  
+  #controller-controls {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    gap: 20px;
+  }
+  
+  #dpad {
+    position: relative;
+    width: 210px;
+    height: 210px;
+  }
+  .dpad-btn {
+    position: absolute;
+    background: rgba(0, 255, 204, 0.15);
+    border: 2px solid #00ffcc;
+    color: #00ffcc;
+    font-size: 32px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 12px;
+    transition: all 0.08s;
+  }
+  .dpad-btn.active {
+    background: #00ffcc;
+    color: #0a0e27;
+    box-shadow: 0 0 25px #00ffcc;
+    transform: scale(0.95);
+  }
+  #btn-up    { top: 0; left: 70px; width: 70px; height: 70px; }
+  #btn-down  { bottom: 0; left: 70px; width: 70px; height: 70px; }
+  #btn-left  { top: 70px; left: 0; width: 70px; height: 70px; }
+  #btn-right { top: 70px; right: 0; width: 70px; height: 70px; }
+  
+  #action-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    align-items: center;
+  }
+  .action-btn {
+    width: 110px;
+    height: 110px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #ff0066, #990033);
+    border: 3px solid #ff0066;
+    color: #fff;
+    font-size: 18px;
+    font-weight: bold;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 0 20px rgba(255,0,102,0.5);
+    transition: all 0.08s;
+  }
+  .action-btn.active {
+    background: radial-gradient(circle, #fff, #ff0066);
+    box-shadow: 0 0 40px #ff0066;
+    transform: scale(0.92);
+  }
+  .action-btn.green { background: radial-gradient(circle, #00ff88, #008844); border-color: #00ff88; }
+  .action-btn.green.active { background: radial-gradient(circle, #fff, #00ff88); box-shadow: 0 0 40px #00ff88; }
+  
+  #controller-error {
+    color: #ff4455;
+    text-align: center;
+    padding: 30px;
+    font-size: 18px;
+    display: none;
+  }
+  
+  /* اسکرول‌بار */
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-track { background: #1a1f3a; }
+  ::-webkit-scrollbar-thumb { background: #00ffcc; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<!-- ========== LOBBY (PC) ========== -->
+<div id="lobby">
+  <div id="lobby-header">
+    <h1>🎮 پلتفرم بازی موبایلی</h1>
+    <div id="room-info">کد اتاق: <span id="room-code">----</span></div>
+  </div>
+  
+  <div id="players-section">
+    <h2>👥 بازیکنان (تا ۴ نفر)</h2>
+    <div id="players-list"></div>
+  </div>
+  
+  <div id="games-grid"></div>
+</div>
+
+<!-- ========== GAME VIEW (PC) ========== -->
+<div id="game-view">
+  <div id="game-header">
+    <button class="back-btn" onclick="returnToLobby()">← بازگشت</button>
+    <div id="game-title">بازی</div>
+    <div id="game-info"></div>
+  </div>
+  <div id="game-canvas-wrap">
+    <canvas id="game-canvas" width="800" height="600"></canvas>
+  </div>
+</div>
+
+<!-- ========== CONTROLLER (موبایل) ========== -->
+<div id="controller-view">
+  <div id="controller-header">
+    <div id="controller-status">در حال اتصال...</div>
+  </div>
+  <div id="controller-error"></div>
+  <div id="controller-controls">
+    <div id="dpad">
+      <div class="dpad-btn" id="btn-up">▲</div>
+      <div class="dpad-btn" id="btn-left">◀</div>
+      <div class="dpad-btn" id="btn-right">▶</div>
+      <div class="dpad-btn" id="btn-down">▼</div>
+    </div>
+    <div id="action-btns">
+      <div class="action-btn" id="btn-action">شلیک</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================================================================
+//   تشخیص نقش
+// ==================================================================
+const params = new URLSearchParams(location.search);
+const ROLE = params.get('role') === 'controller' ? 'controller' : 'game';
+const ROOM_FROM_URL = params.get('room');
+const SLOT_FROM_URL = params.get('slot'); // 0..3
+
+const lobbyEl = document.getElementById('lobby');
+const gameView = document.getElementById('game-view');
+const controllerView = document.getElementById('controller-view');
+
+if (ROLE === 'controller') {
+  lobbyEl.classList.add('hidden');
+  gameView.style.display = 'none';
+  controllerView.classList.add('active');
+} else {
+  controllerView.style.display = 'none';
+}
+
+// ==================================================================
+//   ثابت‌ها
+// ==================================================================
+const PEER_PREFIX = 'mgplat-';
+const MAX_PLAYERS = 4;
+const PLAYER_COLORS = ['#00ffcc', '#ff0066', '#ffcc00', '#aa66ff'];
+const PLAYER_NAMES = ['بازیکن ۱', 'بازیکن ۲', 'بازیکن ۳', 'بازیکن ۴'];
+
+// ==================================================================
+//   مدیریت بازی‌ها — هر بازی یک آبجکت است
+// ==================================================================
+const GAMES = {};
+let currentGame = null;
+let currentGameId = null;
+
+// ==== Space Shooter ====
+GAMES['space'] = {
+  name: '🚀 سفینه فضایی',
+  desc: 'دشمن‌ها را بزن',
+  playersNeeded: [1, 2, 3, 4],
+  canvasSize: [800, 600],
+  init() {
+    this.players = Array.from({length: activePlayerCount()}, (_, i) => ({
+      slot: i,
+      x: 200 + i * 120, y: 500, w: 40, h: 40, speed: 6,
+      lastShot: 0, score: 0, alive: true
+    }));
+    this.bullets = [];
+    this.enemies = [];
+    this.particles = [];
+    this.stars = Array.from({length: 80}, () => ({
+      x: Math.random() * 800, y: Math.random() * 600,
+      s: Math.random() * 2 + 0.5, sp: Math.random() * 2 + 0.5
+    }));
+  },
+  update(dt, inputs) {
+    const now = Date.now();
+    this.players.forEach((p, i) => {
+      const inp = inputs[i] || {};
+      if (!p.alive) return;
+      if (inp.left) p.x -= p.speed;
+      if (inp.right) p.x += p.speed;
+      if (inp.up) p.y -= p.speed;
+      if (inp.down) p.y += p.speed;
+      p.x = Math.max(0, Math.min(800 - p.w, p.x));
+      p.y = Math.max(0, Math.min(600 - p.h, p.y));
+      if (inp.action && now - p.lastShot > 150) {
+        this.bullets.push({ x: p.x + p.w/2, y: p.y, vy: -10, owner: i, color: PLAYER_COLORS[i] });
+        p.lastShot = now;
+      }
+    });
+    this.bullets.forEach(b => b.y += b.vy);
+    this.bullets = this.bullets.filter(b => b.y > -10);
+    if (Math.random() < 0.025) {
+      this.enemies.push({
+        x: Math.random() * 760, y: -40,
+        w: 40, h: 40, vy: 1.5 + Math.random() * 2.5
+      });
+    }
+    this.enemies.forEach(e => e.y += e.vy);
+    for (let bi = this.bullets.length - 1; bi >= 0; bi--) {
+      const b = this.bullets[bi];
+      for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+        const e = this.enemies[ei];
+        if (b.x > e.x && b.x < e.x + e.w && b.y > e.y && b.y < e.y + e.h) {
+          this.bullets.splice(bi, 1);
+          this.enemies.splice(ei, 1);
+          this.players[b.owner].score += 10;
+          for (let k = 0; k < 10; k++) {
+            this.particles.push({
+              x: e.x + e.w/2, y: e.y + e.h/2,
+              vx: (Math.random() - 0.5) * 8,
+              vy: (Math.random() - 0.5) * 8,
+              life: 1, color: '#ff6600'
+            });
+          }
+          break;
+        }
+      }
+    }
+    this.particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.life -= 0.03; });
+    this.particles = this.particles.filter(p => p.life > 0);
+    this.stars.forEach(s => {
+      s.y += s.sp;
+      if (s.y > 600) { s.y = -5; s.x = Math.random() * 800; }
+    });
+    this.enemies = this.enemies.filter(e => e.y < 600);
+  },
+  draw(ctx) {
+    ctx.fillStyle = '#0a0e27';
+    ctx.fillRect(0, 0, 800, 600);
+    this.stars.forEach(s => {
+      ctx.fillStyle = `rgba(255,255,255,${0.3 + Math.random()*0.5})`;
+      ctx.fillRect(s.x, s.y, s.s, s.s);
+    });
+    this.players.forEach((p, i) => {
+      if (!p.alive) return;
+      ctx.save();
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = PLAYER_COLORS[i];
+      ctx.fillStyle = PLAYER_COLORS[i];
+      ctx.beginPath();
+      ctx.moveTo(p.x + p.w/2, p.y);
+      ctx.lineTo(p.x + p.w, p.y + p.h);
+      ctx.lineTo(p.x, p.y + p.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = PLAYER_COLORS[i];
+      ctx.font = 'bold 14px Tahoma';
+      ctx.textAlign = 'center';
+      ctx.fillText(`P${i+1}: ${p.score}`, p.x + p.w/2, p.y - 8);
+    });
+    ctx.fillStyle = '#ffff00';
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = '#ffff00';
+    this.bullets.forEach(b => {
+      ctx.fillStyle = b.color;
+      ctx.shadowColor = b.color;
+      ctx.fillRect(b.x - 2, b.y, 4, 12);
+    });
+    ctx.shadowBlur = 0;
+    this.enemies.forEach(e => {
+      ctx.save();
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = '#ff0066';
+      ctx.fillStyle = '#ff0066';
+      ctx.beginPath();
+      ctx.moveTo(e.x + e.w/2, e.y + e.h);
+      ctx.lineTo(e.x, e.y);
+      ctx.lineTo(e.x + e.w, e.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+    this.particles.forEach(p => {
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, 4, 4);
+    });
+    ctx.globalAlpha = 1;
+  },
+  getInfo() { return this.players.map((p, i) => `P${i+1}: ${p.score}`).join('  |  '); }
+};
+
+// ==== Pong ====
+GAMES['pong'] = {
+  name: '🏓 پونگ',
+  desc: 'دو نفره',
+  playersNeeded: [2],
+  canvasSize: [800, 600],
+  init() {
+    this.paddleH = 100;
+    this.paddleW = 15;
+    this.ball = { x: 400, y: 300, vx: 5, vy: 3, r: 10 };
+    this.paddles = [
+      { x: 20, y: 250, score: 0 },
+      { x: 800 - 35, y: 250, score: 0 }
+    ];
+  },
+  update(dt, inputs) {
+    this.paddles.forEach((p, i) => {
+      const inp = inputs[i] || {};
+      if (inp.up) p.y -= 7;
+      if (inp.down) p.y += 7;
+      p.y = Math.max(0, Math.min(600 - this.paddleH, p.y));
+    });
+    this.ball.x += this.ball.vx;
+    this.ball.y += this.ball.vy;
+    if (this.ball.y < 10 || this.ball.y > 590) this.ball.vy *= -1;
+    // برخورد با paddle چپ
+    if (this.ball.x - this.ball.r < this.paddles[0].x + this.paddleW &&
+        this.ball.y > this.paddles[0].y && this.ball.y < this.paddles[0].y + this.paddleH &&
+        this.ball.vx < 0) {
+      this.ball.vx *= -1.1;
+      this.ball.x = this.paddles[0].x + this.paddleW + this.ball.r;
+    }
+    // برخورد با paddle راست
+    if (this.ball.x + this.ball.r > this.paddles[1].x &&
+        this.ball.y > this.paddles[1].y && this.ball.y < this.paddles[1].y + this.paddleH &&
+        this.ball.vx > 0) {
+      this.ball.vx *= -1.1;
+      this.ball.x = this.paddles[1].x - this.ball.r;
+    }
+    if (this.ball.x < 0) {
+      this.paddles[1].score++;
+      this.ball = { x: 400, y: 300, vx: 5, vy: 3, r: 10 };
+    }
+    if (this.ball.x > 800) {
+      this.paddles[0].score++;
+      this.ball = { x: 400, y: 300, vx: -5, vy: 3, r: 10 };
+    }
+  },
+  draw(ctx) {
+    ctx.fillStyle = '#0a0e27';
+    ctx.fillRect(0, 0, 800, 600);
+    ctx.fillStyle = '#444';
+    for (let i = 0; i < 600; i += 20) ctx.fillRect(399, i, 2, 10);
+    this.paddles.forEach((p, i) => {
+      ctx.fillStyle = PLAYER_COLORS[i];
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = PLAYER_COLORS[i];
+      ctx.fillRect(p.x, p.y, this.paddleW, this.paddleH);
+      ctx.font = 'bold 60px Tahoma';
+      ctx.textAlign = 'center';
+      ctx.shadowBlur = 0;
+      ctx.fillText(p.score, i === 0 ? 100 : 700, 100);
+    });
+    ctx.fillStyle = '#fff';
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = '#fff';
+    ctx.beginPath();
+    ctx.arc(this.ball.x, this.ball.y, this.ball.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  },
+  getInfo() { return `P1: ${this.paddles[0].score}  |  P2: ${this.paddles[1].score}`; }
+};
+
+// ==== Snake (چندنفره) ====
+GAMES['snake'] = {
+  name: '🐍 مار',
+  desc: 'سیب بخور',
+  playersNeeded: [1, 2, 3, 4],
+  canvasSize: [800, 600],
+  init() {
+    this.cell = 20;
+    this.cols = 40;
+    this.rows = 30;
+    this.snakes = Array.from({length: activePlayerCount()}, (_, i) => {
+      const startX = 5 + i * 8;
+      const startY = 15;
+      return {
+        dir: 'right', nextDir: 'right', alive: true, score: 0,
+        body: [{x: startX, y: startY}, {x: startX-1, y: startY}, {x: startX-2, y: startY}],
+        color: PLAYER_COLORS[i]
+      };
+    });
+    this.foods = [];
+    this.spawnFood();
+    this.spawnFood();
+    this.tick = 0;
+  },
+  spawnFood() {
+    for (let tries = 0; tries < 100; tries++) {
+      const x = Math.floor(Math.random() * this.cols);
+      const y = Math.floor(Math.random() * this.rows);
+      if (this.snakes.some(s => s.body.some(b => b.x === x && b.y === y))) continue;
+      if (this.foods.some(f => f.x === x && f.y === y)) continue;
+      this.foods.push({ x, y });
+      return;
+    }
+  },
+  update(dt, inputs) {
+    this.tick++;
+    if (this.tick < 6) return;
+    this.tick = 0;
+    // ورودی
+    this.snakes.forEach((s, i) => {
+      const inp = inputs[i] || {};
+      if (!s.alive) return;
+      if (inp.up && s.dir !== 'down') s.nextDir = 'up';
+      else if (inp.down && s.dir !== 'up') s.nextDir = 'down';
+      else if (inp.left && s.dir !== 'right') s.nextDir = 'left';
+      else if (inp.right && s.dir !== 'left') s.nextDir = 'right';
+    });
+    // حرکت
+    this.snakes.forEach(s => {
+      if (!s.alive) return;
+      s.dir = s.nextDir;
+      const head = s.body[0];
+      const nh = { x: head.x, y: head.y };
+      if (s.dir === 'up') nh.y--;
+      if (s.dir === 'down') nh.y++;
+      if (s.dir === 'left') nh.x--;
+      if (s.dir === 'right') nh.x++;
+      // برخورد با دیوار
+      if (nh.x < 0 || nh.x >= this.cols || nh.y < 0 || nh.y >= this.rows) { s.alive = false; return; }
+      // برخورد با خود یا دیگران
+      if (this.snakes.some(other => other.body.some(b => b.x === nh.x && b.y === nh.y))) { s.alive = false; return; }
+      s.body.unshift(nh);
+      // غذا
+      const fi = this.foods.findIndex(f => f.x === nh.x && f.y === nh.y);
+      if (fi >= 0) {
+        this.foods.splice(fi, 1);
+        s.score += 10;
+        this.spawnFood();
+      } else {
+        s.body.pop();
+      }
+    });
+    // اگر همه مردند، ریست
+    if (this.snakes.every(s => !s.alive)) this.init();
+  },
+  draw(ctx) {
+    ctx.fillStyle = '#0a0e27';
+    ctx.fillRect(0, 0, 800, 600);
+    // شبکه
+    ctx.strokeStyle = '#1a1f3a';
+    for (let x = 0; x <= this.cols; x++) {
+      ctx.beginPath(); ctx.moveTo(x * this.cell, 0); ctx.lineTo(x * this.cell, 600); ctx.stroke();
+    }
+    for (let y = 0; y <= this.rows; y++) {
+      ctx.beginPath(); ctx.moveTo(0, y * this.cell); ctx.lineTo(800, y * this.cell); ctx.stroke();
+    }
+    // غذا
+    this.foods.forEach(f => {
+      ctx.fillStyle = '#ff3366';
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = '#ff3366';
+      ctx.beginPath();
+      ctx.arc(f.x * this.cell + this.cell/2, f.y * this.cell + this.cell/2, this.cell/2 - 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.shadowBlur = 0;
+    // مارها
+    this.snakes.forEach((s, i) => {
+      if (!s.alive) return;
+      ctx.fillStyle = s.color;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = s.color;
+      s.body.forEach((b, idx) => {
+        if (idx === 0) {
+          ctx.fillRect(b.x * this.cell + 1, b.y * this.cell + 1, this.cell - 2, this.cell - 2);
+        } else {
+          ctx.globalAlpha = 0.7;
+          ctx.fillRect(b.x * this.cell + 2, b.y * this.cell + 2, this.cell - 4, this.cell - 4);
+          ctx.globalAlpha = 1;
+        }
+      });
+      ctx.shadowBlur = 0;
+    });
+    // امتیازات
+    ctx.font = 'bold 14px Tahoma';
+    ctx.textAlign = 'left';
+    this.snakes.forEach((s, i) => {
+      ctx.fillStyle = s.alive ? s.color : '#555';
+      ctx.fillText(`P${i+1}: ${s.score}${s.alive ? '' : ' 💀'}`, 10, 20 + i * 20);
+    });
+  },
+  getInfo() { return this.snakes.map((s, i) => `P${i+1}: ${s.score}`).join('  |  '); }
+};
+
+// ==== Reaction (واکنش سریع) ====
+GAMES['reaction'] = {
+  name: '⚡ واکنش سریع',
+  desc: 'اولین نفر بزنه',
+  playersNeeded: [1, 2, 3, 4],
+  canvasSize: [800, 600],
+  init() {
+    this.players = Array.from({length: activePlayerCount()}, (_, i) => ({
+      slot: i, score: 0, time: null, pressed: false
+    }));
+    this.round = 0;
+    this.state = 'waiting'; // waiting, ready, go, done
+    this.timer = 0;
+    this.greenTime = 1500 + Math.random() * 2500;
+  },
+  update(dt, inputs) {
+    this.timer += dt;
+    if (this.state === 'waiting') {
+      if (this.timer > 800) {
+        this.state = 'ready';
+        this.timer = 0;
+      }
+    } else if (this.state === 'ready') {
+      // اگر کسی زود زد، جریمه
+      this.players.forEach((p, i) => {
+        if (inputs[i]?.action && !p.pressed) {
+          p.pressed = true;
+          p.time = -1; // خطا
+        }
+      });
+      if (this.timer > this.greenTime) {
+        this.state = 'go';
+        this.timer = 0;
+      }
+    } else if (this.state === 'go') {
+      this.players.forEach((p, i) => {
+        if (inputs[i]?.action && !p.pressed) {
+          p.pressed = true;
+          p.time = this.timer;
+        }
+      });
+      if (this.players.every(p => p.pressed) || this.timer > 2000) {
+        // پایان راند
+        const validTimes = this.players.filter(p => p.time > 0).map(p => p.time);
+        if (validTimes.length > 0) {
+          const best = Math.min(...validTimes);
+          this.players.forEach(p => {
+            if (p.time === best) p.score += 100;
+            else if (p.time > 0) p.score += 50;
+          });
+        }
+        this.round++;
+        // ریست
+        this.players.forEach(p => { p.pressed = false; p.time = null; });
+        this.state = 'waiting';
+        this.timer = 0;
+        this.greenTime = 1500 + Math.random() * 2500;
+      }
+    }
+  },
+  draw(ctx) {
+    ctx.fillStyle = this.state === 'go' ? '#00aa44' : (this.state === 'ready' ? '#aa3300' : '#1a1f3a');
+    ctx.fillRect(0, 0, 800, 600);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 60px Tahoma';
+    ctx.textAlign = 'center';
+    if (this.state === 'waiting') ctx.fillText('آماده...', 400, 280);
+    else if (this.state === 'ready') ctx.fillText('منتظر سبز...', 400, 280);
+    else if (this.state === 'go') ctx.fillText('الان بزن!', 400, 280);
+    
+    ctx.font = 'bold 20px Tahoma';
+    this.players.forEach((p, i) => {
+      ctx.fillStyle = PLAYER_COLORS[i];
+      let txt = `P${i+1}: ${p.score}`;
+      if (p.time === -1) txt += ' (زود!)';
+      else if (p.time !== null) txt += ` (${Math.round(p.time)}ms)`;
+      ctx.fillText(txt, 400, 400 + i * 35);
+    });
+  },
+  getInfo() { return `راند ${this.round}`; }
+};
+
+// ==== Racing ====
+GAMES['racing'] = {
+  name: '🏎️ مسابقه',
+  desc: 'از موانع فرار کن',
+  playersNeeded: [1, 2, 3, 4],
+  canvasSize: [800, 600],
+  init() {
+    this.lanes = 4;
+    this.cars = Array.from({length: activePlayerCount()}, (_, i) => ({
+      slot: i, lane: i, x: 100 + i * 180, y: 500, speed: 0, distance: 0, color: PLAYER_COLORS[i]
+    }));
+    this.obstacles = [];
+    this.scrollSpeed = 4;
+    this.laneWidth = 800 / this.lanes;
+  },
+  update(dt, inputs) {
+    // اسکرول جاده
+    this.cars.forEach((c, i) => {
+      const inp = inputs[i] || {};
+      if (inp.left && c.lane > 0) c.lane--;
+      if (inp.right && c.lane < this.lanes - 1) c.lane++;
+      c.x += (this.laneWidth * c.lane + this.laneWidth/2 - 20 - c.x) * 0.15;
+    });
+    // موانع
+    if (Math.random() < 0.03) {
+      this.obstacles.push({
+        lane: Math.floor(Math.random() * this.lanes),
+        y: -100, h: 60
+      });
+    }
+    this.obstacles.forEach(o => o.y += this.scrollSpeed);
+    // برخورد
+    this.obstacles.forEach(o => {
+      this.cars.forEach(c => {
+        if (c.lane === o.lane && o.y + o.h > c.y && o.y < c.y + 40) {
+          c.speed = 0;
+          c.distance = Math.max(0, c.distance - 20);
+          o.y = 700;
+        }
+      });
+    });
+    this.obstacles = this.obstacles.filter(o => o.y < 700);
+    this.cars.forEach(c => { c.distance += this.scrollSpeed; });
+  },
+  draw(ctx) {
+    ctx.fillStyle = '#2a2a2a';
+    ctx.fillRect(0, 0, 800, 600);
+    // خطوط
+    ctx.strokeStyle = '#fff';
+    ctx.setLineDash([20, 20]);
+    for (let i = 1; i < this.lanes; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * this.laneWidth, 0);
+      ctx.lineTo(i * this.laneWidth, 600);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    // موانع
+    this.obstacles.forEach(o => {
+      ctx.fillStyle = '#ff6600';
+      ctx.fillRect(o.lane * this.laneWidth + 20, o.y, this.laneWidth - 40, o.h);
+    });
+    // ماشین‌ها
+    this.cars.forEach(c => {
+      ctx.fillStyle = c.color;
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = c.color;
+      ctx.fillRect(c.x, c.y, 40, 60);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px Tahoma';
+      ctx.textAlign = 'center';
+      ctx.fillText(`P${c.slot+1}`, c.x + 20, c.y - 5);
+    });
+    // امتیاز
+    ctx.textAlign = 'left';
+    this.cars.forEach((c, i) => {
+      ctx.fillStyle = c.color;
+      ctx.fillText(`P${i+1}: ${Math.floor(c.distance)}m`, 10, 25 + i * 20);
+    });
+  },
+  getInfo() { return this.cars.map((c, i) => `P${i+1}: ${Math.floor(c.distance)}`).join('  |  '); }
+};
+
+// ==== Color Match (دکمه‌های رنگی) ====
+GAMES['color'] = {
+  name: '🎨 تطبیق رنگ',
+  desc: 'رنگ درست رو بزن',
+  playersNeeded: [1, 2, 3, 4],
+  canvasSize: [800, 600],
+  init() {
+    this.players = Array.from({length: activePlayerCount()}, (_, i) => ({
+      slot: i, score: 0, lastInput: false
+    }));
+    this.colors = ['#ff3366', '#00ffcc', '#ffcc00', '#aa66ff'];
+    this.colorNames = ['قرمز', 'فیروزه‌ای', 'زرد', 'بنفش'];
+    this.target = Math.floor(Math.random() * 4);
+    this.timer = 0;
+  },
+  update(dt, inputs) {
+    this.timer += dt;
+    if (this.timer > 2000) {
+      this.target = Math.floor(Math.random() * 4);
+      this.timer = 0;
+    }
+    this.players.forEach((p, i) => {
+      const inp = inputs[i] || {};
+      let pressed = null;
+      if (inp.left && !p.lastInput?.includes('left')) pressed = 0;
+      if (inp.up && !p.lastInput?.includes('up')) pressed = 1;
+      if (inp.right && !p.lastInput?.includes('right')) pressed = 2;
+      if (inp.down && !p.lastInput?.includes('down')) pressed = 3;
+      if (pressed !== null) {
+        if (pressed === this.target) {
+          p.score += 20;
+          this.target = Math.floor(Math.random() * 4);
+          this.timer = 0;
+        } else {
+          p.score = Math.max(0, p.score - 5);
+        }
+      }
+      p.lastInput = [];
+      if (inp.left) p.lastInput.push('left');
+      if (inp.up) p.lastInput.push('up');
+      if (inp.right) p.lastInput.push('right');
+      if (inp.down) p.lastInput.push('down');
+    });
+  },
+  draw(ctx) {
+    ctx.fillStyle = '#0a0e27';
+    ctx.fillRect(0, 0, 800, 600);
+    // رنگ هدف
+    ctx.fillStyle = this.colors[this.target];
+    ctx.shadowBlur = 30;
+    ctx.shadowColor = this.colors[this.target];
+    ctx.beginPath();
+    ctx.arc(400, 200, 100, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 24px Tahoma';
+    ctx.textAlign = 'center';
+    ctx.fillText('این رنگ رو بزن:', 400, 70);
+    ctx.font = 'bold 30px Tahoma';
+    ctx.fillText(this.colorNames[this.target], 400, 340);
+    
+    // راهنما
+    ctx.font = 'bold 16px Tahoma';
+    const dirs = ['◀', '▲', '▶', '▼'];
+    const positions = [[80, 500], [400, 450], [720, 500], [400, 560]];
+    this.colors.forEach((c, i) => {
+      ctx.fillStyle = c;
+      ctx.fillText(dirs[i], positions[i][0], positions[i][1]);
+    });
+    
+    // امتیازات
+    ctx.font = 'bold 18px Tahoma';
+    ctx.textAlign = 'left';
+    this.players.forEach((p, i) => {
+      ctx.fillStyle = PLAYER_COLORS[i];
+      ctx.fillText(`P${i+1}: ${p.score}`, 10, 30 + i * 25);
+    });
+  },
+  getInfo() { return this.players.map((p, i) => `P${i+1}: ${p.score}`).join('  |  '); }
+};
+
+// ==== Tic-Tac-Toe ====
+GAMES['tictactoe'] = {
+  name: '❌⭕ دوز',
+  desc: 'دو نفره',
+  playersNeeded: [2],
+  canvasSize: [800, 600],
+  init() {
+    this.board = Array(9).fill(null);
+    this.turn = 0; // 0 = P1, 1 = P2
+    this.winner = null;
+    this.lastInput = [false, false];
+    this.cursor = [4, 4]; // موقعیت انتخاب هر بازیکن
+  },
+  update(dt, inputs) {
+    if (this.winner !== null) {
+      if (inputs[0]?.action || inputs[1]?.action) this.init();
+      return;
+    }
+    // P1 حرکت با دی‌پد + انتخاب با اکشن
+    const p1 = inputs[0] || {};
+    const p2 = inputs[1] || {};
+    const moveCursor = (cur, inp, last) => {
+      let nc = cur;
+      if (inp.up && !last.up && cur >= 3) nc = cur - 3;
+      if (inp.down && !last.down && cur < 6) nc = cur + 3;
+      if (inp.left && !last.left && cur % 3 > 0) nc = cur - 1;
+      if (inp.right && !last.right && cur % 3 < 2) nc = cur + 1;
+      return nc;
+    };
+    this.cursor[0] = moveCursor(this.cursor[0], p1, this.lastInput[0] || {});
+    this.cursor[1] = moveCursor(this.cursor[1], p2, this.lastInput[1] || {});
+    this.lastInput[0] = p1;
+    this.lastInput[1] = p2;
+    // انتخاب با اکشن
+    const trySelect = (player) => {
+      if (this.turn !== player) return;
+      const c = this.cursor[player];
+      if (this.board[c] === null) {
+        this.board[c] = player === 0 ? 'X' : 'O';
+        // چک برد
+        const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+        for (const w of wins) {
+          if (this.board[w[0]] && this.board[w[0]] === this.board[w[1]] && this.board[w[1]] === this.board[w[2]]) {
+            this.winner = player;
+            return;
+          }
+        }
+        if (this.board.every(c => c !== null)) this.winner = -1;
+        else this.turn = 1 - this.turn;
+      }
+    };
+    if (p1.action && !this.lastInput[0]?.action) trySelect(0);
+    if (p2.action && !this.lastInput[1]?.action) trySelect(1);
+    this.lastInput[0] = p1;
+    this.lastInput[1] = p2;
+  },
+  draw(ctx) {
+    ctx.fillStyle = '#0a0e27';
+    ctx.fillRect(0, 0, 800, 600);
+    const size = 120;
+    const offsetX = 220;
+    const offsetY = 120;
+    // خطوط
+    ctx.strokeStyle = '#00ffcc';
+    ctx.lineWidth = 4;
+    for (let i = 1; i < 3; i++) {
+      ctx.beginPath(); ctx.moveTo(offsetX + i * size, offsetY); ctx.lineTo(offsetX + i * size, offsetY + 3 * size); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(offsetX, offsetY + i * size); ctx.lineTo(offsetX + 3 * size, offsetY + i * size); ctx.stroke();
+    }
+    // خانه‌ها
+    this.board.forEach((c, i) => {
+      const x = offsetX + (i % 3) * size;
+      const y = offsetY + Math.floor(i / 3) * size;
+      if (c === 'X') {
+        ctx.strokeStyle = '#ff3366';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(x + 20, y + 20); ctx.lineTo(x + size - 20, y + size - 20);
+        ctx.moveTo(x + size - 20, y + 20); ctx.lineTo(x + 20, y + size - 20);
+        ctx.stroke();
+      } else if (c === 'O') {
+        ctx.strokeStyle = '#00ffcc';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(x + size/2, y + size/2, size/2 - 20, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    });
+    // نشانگر انتخاب
+    if (this.winner === null) {
+      [0, 1].forEach(pi => {
+        if (this.turn === pi) {
+          const c = this.cursor[pi];
+          const x = offsetX + (c % 3) * size;
+          const y = offsetY + Math.floor(c / 3) * size;
+          ctx.strokeStyle = PLAYER_COLORS[pi];
+          ctx.lineWidth = 5;
+          ctx.strokeRect(x + 5, y + 5, size - 10, size - 10);
+          ctx.fillStyle = PLAYER_COLORS[pi];
+          ctx.font = 'bold 20px Tahoma';
+          ctx.textAlign = 'center';
+          ctx.fillText(`P${pi+1}`, x + size/2, y - 15);
+        }
+      });
+    }
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 24px Tahoma';
+    ctx.textAlign = 'center';
+    if (this.winner === 0) ctx.fillText('بازیکن ۱ برد! 🎉', 400, 60);
+    else if (this.winner === 1) ctx.fillText('بازیکن ۲ برد! 🎉', 400, 60);
+    else if (this.winner === -1) ctx.fillText('مساوی!', 400, 60);
+    else ctx.fillText(`نوبت: بازیکن ${this.turn + 1}`, 400, 60);
+  },
+  getInfo() { return this.winner === null ? `نوبت P${this.turn + 1}` : 'پایان'; }
+};
+
+// ==== Memory (حافظه) ====
+GAMES['memory'] = {
+  name: '🧠 حافظه',
+  desc: 'جفت‌ها رو یادت باشه',
+  playersNeeded: [1, 2, 3, 4],
+  canvasSize: [800, 600],
+  init() {
+    this.emojis = ['🍎', '🍌', '🍇', '🍒', '🍓', '🍉', '🥝', '🍊'];
+    const deck = [...this.emojis, ...this.emojis].sort(() => Math.random() - 0.5);
+    this.cards = deck.map((e, i) => ({ id: i, emoji: e, revealed: false, matched: false }));
+    this.selected = null;
+    this.players = Array.from({length: activePlayerCount()}, (_, i) => ({
+      slot: i, score: 0, cursor: i * 2, lastInput: {}
+    }));
+    this.cols = 4;
+    this.rows = 4;
+  },
+  update(dt, inputs) {
+    // هر بازیکن کورسور خودش رو داره
+    this.players.forEach((p, i) => {
+      const inp = inputs[i] || {};
+      const last = p.lastInput || {};
+      if (inp.up && !last.up && p.cursor >= 4) p.cursor -= 4;
+      if (inp.down && !last.down && p.cursor < 12) p.cursor += 4;
+      if (inp.left && !last.left && p.cursor % 4 > 0) p.cursor -= 1;
+      if (inp.right && !last.right && p.cursor % 4 < 3) p.cursor += 1;
+      if (inp.action && !last.action) {
+        const c = this.cards[p.cursor];
+        if (c && !c.revealed && !c.matched) {
+          c.revealed = true;
+          if (this.selected === null) {
+            this.selected = { player: i, cardIdx: p.cursor };
+          } else if (this.selected.player === i && this.selected.cardIdx !== p.cursor) {
+            const c1 = this.cards[this.selected.cardIdx];
+            if (c1.emoji === c.emoji) {
+              c1.matched = true;
+              c.matched = true;
+              p.score += 10;
+              this.selected = null;
+            } else {
+              setTimeout(() => {
+                c1.revealed = false;
+                c.revealed = false;
+              }, 800);
+              this.selected = null;
+            }
+          }
+        }
+      }
+      p.lastInput = inp;
+    });
+  },
+  draw(ctx) {
+    ctx.fillStyle = '#0a0e27';
+    ctx.fillRect(0, 0, 800, 600);
+    const size = 100;
+    const offsetX = 200;
+    const offsetY = 100;
+    this.cards.forEach((c, i) => {
+      const x = offsetX + (i % 4) * (size + 10);
+      const y = offsetY + Math.floor(i / 4) * (size + 10);
+      ctx.fillStyle = c.matched ? '#006633' : (c.revealed ? '#fff' : '#1a1f3a');
+      ctx.fillRect(x, y, size, size);
+      ctx.strokeStyle = '#00ffcc';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, size, size);
+      if (c.revealed || c.matched) {
+        ctx.font = '50px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(c.emoji, x + size/2, y + size/2 + 15);
+      }
+    });
+    // کورسورها
+    this.players.forEach((p, i) => {
+      const x = offsetX + (p.cursor % 4) * (size + 10);
+      const y = offsetY + Math.floor(p.cursor / 4) * (size + 10);
+      ctx.strokeStyle = PLAYER_COLORS[i];
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x + 4, y + 4, size - 8, size - 8);
+      ctx.fillStyle = PLAYER_COLORS[i];
+      ctx.font = 'bold 16px Tahoma';
+      ctx.textAlign = 'center';
+      ctx.fillText(`P${i+1}`, x + size/2, y - 8);
+    });
+    // امتیازها
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 18px Tahoma';
+    this.players.forEach((p, i) => {
+      ctx.fillStyle = PLAYER_COLORS[i];
+      ctx.fillText(`P${i+1}: ${p.score}`, 10, 30 + i * 25);
+    });
+  },
+  getInfo() { return this.players.map((p, i) => `P${i+1}: ${p.score}`).join('  |  '); }
+};
+
+// ==================================================================
+//   مدیریت اتاق و اتصال‌ها
+// ==================================================================
+let peer = null;
+let roomId = null;
+let connections = []; // اتصال‌های بازیکنان (index = slot)
+let playerInfo = []; // اطلاعات بازیکنان
+let activeGameInputs = []; // ورودی‌های فعلی برای بازی
+
+function activePlayerCount() {
+  return playerInfo.filter(p => p && p.connected).length || 1;
+}
+
+// ==================================================================
+//   بخش GAME (PC)
+// ==================================================================
+function initGamePeer() {
+  roomId = makeRoomId();
+  const peerId = PEER_PREFIX + roomId;
+  
+  peer = new Peer(peerId, {
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:global.stun.twilio.com:3478' }
+      ]
+    }
+  });
+  
+  peer.on('open', () => {
+    console.log('Peer آماده:', peerId);
+    document.getElementById('room-code').textContent = roomId;
+    setupPlayersUI();
+    setupGamesUI();
+  });
+  
+  peer.on('connection', (conn) => {
+    // پیدا کردن اولین slot خالی
+    let slot = -1;
+    for (let i = 0; i < MAX_PLAYERS; i++) {
+      if (!connections[i] || !connections[i].open) { slot = i; break; }
+    }
+    if (slot === -1) {
+      conn.send({ type: 'error', message: 'اتاق پر است' });
+      setTimeout(() => conn.close(), 500);
+      return;
+    }
+    connections[slot] = conn;
+    playerInfo[slot] = {
+      slot,
+      name: PLAYER_NAMES[slot],
+      color: PLAYER_COLORS[slot],
+      connected: true
+    };
+    conn.on('data', (data) => {
+      try {
+        const msg = typeof data === 'string' ? JSON.parse(data) : data;
+        if (msg.type === 'input') {
+          activeGameInputs[slot] = msg.state;
+        }
+      } catch (e) {}
+    });
+    conn.on('close', () => {
+      if (playerInfo[slot]) playerInfo[slot].connected = false;
+      connections[slot] = null;
+      updatePlayersUI();
+      if (currentGame) {
+        // اگر بازی فعال بود و بازیکن قطع شد، ریست
+        startGame(currentGameId);
+      }
+    });
+    updatePlayersUI();
+    // اگر بازی فعال است، به بازیکن جدید بگو
+    conn.send({ type: 'welcome', slot });
+  });
+  
+  peer.on('error', (err) => {
+    console.error('خطای Peer:', err);
+    document.getElementById('room-code').textContent = 'خطا';
+  });
+}
+
+function makeRoomId() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+function setupPlayersUI() {
+  updatePlayersUI();
+}
+
+function updatePlayersUI() {
+  const list = document.getElementById('players-list');
+  list.innerHTML = '';
+  
+  // همیشه ۴ اسلات نمایش بده
+  for (let i = 0; i < MAX_PLAYERS; i++) {
+    const info = playerInfo[i];
+    const connected = info && info.connected;
+    const card = document.createElement('div');
+    card.className = 'player-card' + (connected ? ' connected' : '');
+    if (connected) card.classList.add('active');
+    
+    card.innerHTML = `
+      <div class="p-color" style="background: ${PLAYER_COLORS[i]}"></div>
+      <div class="p-name">${PLAYER_NAMES[i]}</div>
+      <div class="status">${connected ? '✅ متصل' : 'در انتظار...'}</div>
+    `;
+    
+    if (!connected) {
+      // QR برای بازیکن
+      const qrBox = document.createElement('div');
+      qrBox.className = 'qr-mini';
+      card.appendChild(qrBox);
+      const baseURL = location.origin + location.pathname;
+      const controllerURL = `${baseURL}?role=controller&room=${roomId}&slot=${i}`;
+      QRCode.toCanvas(controllerURL, { width: 100, margin: 1 }, (err, canvas) => {
+        if (!err) qrBox.appendChild(canvas);
+      });
+    }
+    
+    list.appendChild(card);
+  }
+}
+
+function setupGamesUI() {
+  const grid = document.getElementById('games-grid');
+  grid.innerHTML = '';
+  
+  Object.keys(GAMES).forEach(gameId => {
+    const g = GAMES[gameId];
+    const card = document.createElement('div');
+    card.className = 'game-card';
+    card.innerHTML = `
+      <div class="icon">${g.name.split(' ')[0]}</div>
+      <div class="name">${g.name}</div>
+      <div class="desc">${g.desc}</div>
+      <div class="players-needed">${g.playersNeeded.join('، ')} بازیکن</div>
+    `;
+    card.onclick = () => startGame(gameId);
+    grid.appendChild(card);
+  });
+}
+
+// ==================================================================
+//   شروع بازی
+// ==================================================================
+let gameLoopRunning = false;
+let lastFrameTime = 0;
+
+function startGame(gameId) {
+  const g = GAMES[gameId];
+  if (!g) return;
+  
+  const connectedCount = playerInfo.filter(p => p && p.connected).length;
+  if (connectedCount < g.playersNeeded[0]) {
+    alert(`این بازی حداقل ${g.playersNeeded[0]} بازیکن نیاز دارد.`);
+    return;
+  }
+  
+  currentGameId = gameId;
+  currentGame = g;
+  currentGame.init();
+  
+  lobbyEl.classList.add('hidden');
+  gameView.classList.add('active');
+  document.getElementById('game-title').textContent = g.name;
+  
+  // ریست ورودی‌ها
+  activeGameInputs = [];
+  for (let i = 0; i < MAX_PLAYERS; i++) activeGameInputs[i] = {};
+  
+  // شروع حلقه
+  if (!gameLoopRunning) {
+    gameLoopRunning = true;
+    lastFrameTime = performance.now();
+    requestAnimationFrame(gameLoop);
+  }
+}
+
+function gameLoop(now) {
+  if (!currentGame) {
+    gameLoopRunning = false;
+    return;
+  }
+  
+  const dt = Math.min(now - lastFrameTime, 50);
+  lastFrameTime = now;
+  
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  
+  try {
+    currentGame.update(dt, activeGameInputs);
+    currentGame.draw(ctx);
+    document.getElementById('game-info').textContent = currentGame.getInfo();
+  } catch (e) {
+    console.error(e);
+  }
+  
+  requestAnimationFrame(gameLoop);
+}
+
+function returnToLobby() {
+  currentGame = null;
+  currentGameId = null;
+  gameLoopRunning = false;
+  gameView.classList.remove('active');
+  lobbyEl.classList.remove('hidden');
+}
+
+// ==================================================================
+//   بخش CONTROLLER (موبایل)
+// ==================================================================
+function initControllerPeer() {
+  const statusEl = document.getElementById('controller-status');
+  const errorEl = document.getElementById('controller-error');
+  const controlsEl = document.getElementById('controller-controls');
+  
+  if (!ROOM_FROM_URL) {
+    errorEl.style.display = 'block';
+    errorEl.textContent = 'کد اتاق یافت نشد. QR را دوباره اسکن کنید.';
+    controlsEl.style.display = 'none';
+    return;
+  }
+  
+  const peerId = 'ctrl-' + Math.random().toString(36).substring(2, 10);
+  peer = new Peer(peerId, {
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:global.stun.twilio.com:3478' }
+      ]
+    }
+  });
+  
+  let conn = null;
+  const state = { left: false, right: false, up: false, down: false, action: false };
+  
+  peer.on('open', () => {
+    statusEl.textContent = 'در حال اتصال...';
+    conn = peer.connect(PEER_PREFIX + ROOM_FROM_URL, { reliable: true });
+    
+    conn.on('open', () => {
+      statusEl.textContent = '✅ متصل شد';
+      statusEl.className = 'connected';
+    });
+    
+    conn.on('data', (data) => {
+      try {
+        const msg = typeof data === 'string' ? JSON.parse(data) : data;
+        if (msg.type === 'welcome') {
+          // می‌تونه اسم یا رنگ رو تغییر بده
+        } else if (msg.type === 'error') {
+          statusEl.textContent = '❌ ' + msg.message;
+          statusEl.className = '';
+        }
+      } catch (e) {}
+    });
+    
+    conn.on('close', () => {
+      statusEl.textContent = '❌ اتصال قطع شد';
+      statusEl.className = '';
+    });
+  });
+  
+  peer.on('error', (err) => {
+    statusEl.textContent = '❌ ' + err.type;
+    if (err.type === 'peer-unavailable') {
+      errorEl.style.display = 'block';
+      errorEl.textContent = 'بازی پیدا نشد. مطمئن شوید صفحه بازی باز است.';
+    }
+  });
+  
+  // ارسال وضعیت
+  let sendTimer = null;
+  function sendState() {
+    if (conn && conn.open) {
+      try { conn.send({ type: 'input', state }); } catch (e) {}
+    }
+  }
+  function throttleSend() {
+    if (sendTimer) return;
+    sendState();
+    sendTimer = setTimeout(() => { sendTimer = null; }, 16);
+  }
+  
+  function bindButton(id, key) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const on = (e) => {
+      e.preventDefault();
+      state[key] = true;
+      el.classList.add('active');
+      throttleSend();
+    };
+    const off = (e) => {
+      e.preventDefault();
+      state[key] = false;
+      el.classList.remove('active');
+      throttleSend();
+    };
+    el.addEventListener('touchstart', on, { passive: false });
+    el.addEventListener('touchend', off, { passive: false });
+    el.addEventListener('touchcancel', off, { passive: false });
+    el.addEventListener('mousedown', on);
+    el.addEventListener('mouseup', off);
+    el.addEventListener('mouseleave', off);
+  }
+  
+  bindButton('btn-up', 'up');
+  bindButton('btn-down', 'down');
+  bindButton('btn-left', 'left');
+  bindButton('btn-right', 'right');
+  bindButton('btn-action', 'action');
+}
+
+// ==================================================================
+//   راه‌اندازی
+// ==================================================================
+if (ROLE === 'controller') {
+  initControllerPeer();
+} else {
+  initGamePeer();
+}
+</script>
+</body>
+</html>
